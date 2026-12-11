@@ -175,6 +175,7 @@ async function renderAdmin(page) {
 
 async function renderAdminSettings() {
   const settings = await request('/payments/admin/settings');
+  const paymentsEnabled = settings.paymentsEnabled !== false;
   const providers = settings.paymentProviders || {};
   const choices = [['SHAREPAY', 'SharePay'], ['GENIUSPAY', 'GeniusPay'], ['SASPAY', 'SasPay']];
   const providerCards = choices.map(([key, label]) => {
@@ -186,6 +187,7 @@ async function renderAdminSettings() {
     heading('Paramètres', 'Choisis le fournisseur prioritaire et règle la commission de la plateforme.') +
     card('Fournisseur de paiement sélectionné', '<div class="grid two-column">' + providerCards + '</div><div class="info-box" style="margin-top:16px">Seul le fournisseur choisi est utilise. En cas de refus ou panne, le paiement echoue sans basculement automatique. GeniusPay et SasPay exigent un montant minimum de 200 FCFA. SasPay doit aussi etre configure dans les variables d’environnement Render.</div>') +
     card('Commission plateforme', '<form id="platform-fee-form" class="form-grid"><label class="field">Pourcentage prélevé sur les nouveaux paiements<input name="platformFeePercent" type="number" min="0" max="100" step="0.01" value="' + esc(settings.platformFeePercent) + '" required></label><div class="form-actions"><button class="button primary" type="submit">Enregistrer le pourcentage</button></div></form><div class="muted" style="margin-top:12px">Le taux enregistré est figé sur chaque paiement créé. Les anciens paiements ne changent pas.</div><div class="info-box" style="margin-top:12px">Les reversements des paiements GeniusPay restent à traiter manuellement dans l’état actuel.</div>');
+  $('#page-content').insertAdjacentHTML('afterbegin', card('Disponibilité du service', '<div class="router-detail"><span>' + (paymentsEnabled ? 'Les clients peuvent payer sur le portail.' : 'Les paiements sont bloqués sur tous les portails.') + '</span><button class="button ' + (paymentsEnabled ? 'secondary' : 'primary') + '" type="button" data-payments-toggle="' + paymentsEnabled + '">' + (paymentsEnabled ? 'Bloquer les paiements' : 'Réactiver les paiements') + '</button></div>' + (paymentsEnabled ? '' : '<div class="info-box">Le bouton Payer est désactivé et le portail affiche le message d’indisponibilité.</div>')));
 }
 
 async function renderAdminUsers() {
@@ -434,6 +436,15 @@ document.addEventListener('change', async (event) => {
 
 document.addEventListener('click', async (event) => {
   const button = event.target.closest('button'); if (!button) return;
+  if (button.dataset.paymentsToggle !== undefined) {
+    const enabled = button.dataset.paymentsToggle !== 'true';
+    try {
+      await request('/payments/admin/settings', { method: 'PATCH', body: JSON.stringify({ paymentsEnabled: enabled }) });
+      toast(enabled ? 'Paiements réactivés.' : 'Paiements bloqués.');
+      await loadPage('settings');
+    } catch (error) { toast(error.message, true); }
+    return;
+  }
   if (button.dataset.providerChoice) {
     try {
       await request('/payments/admin/settings', { method: 'PATCH', body: JSON.stringify({ preferredPaymentProvider: button.dataset.providerChoice }) });
